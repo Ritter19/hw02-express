@@ -1,10 +1,24 @@
 const express = require("express");
 const router = express.Router();
-const { Contact, addContactSchema, updateFavoriteSchema, updateStatusContact } = require("../../models/contact");
+const { Contact, addContactSchema, updateFavoriteSchema } = require("../../models/contact");
+const auth = require("../../middlewares/auth");
+
+router.use(auth);
 
 router.get("/", async (req, res, next) => {
   try {
-    const contacts = await Contact.find();
+    const { page = 1, limit = 20, favorite } = req.query;
+    const skip = (page - 1) * limit;
+
+    const query = { owner: req.user._id };
+    if (favorite !== undefined) {
+      query.favorite = favorite === "true";
+    }
+
+    const contacts = await Contact.find(query, "-createdAt -updatedAt", {
+      skip: Number(skip),
+      limit: Number(limit),
+    });
     res.json(contacts);
   } catch (error) {
     next(error);
@@ -14,7 +28,7 @@ router.get("/", async (req, res, next) => {
 router.get("/:contactId", async (req, res, next) => {
   try {
     const { contactId } = req.params;
-    const contact = await Contact.findById(contactId);
+    const contact = await Contact.findOne({ _id: contactId, owner: req.user._id });
     if (!contact) {
       return res.status(404).json({ message: "Not found" });
     }
@@ -30,7 +44,8 @@ router.post("/", async (req, res, next) => {
     if (error) {
       return res.status(400).json({ message: error.message });
     }
-    const contact = await Contact.create(req.body);
+    const newContact = { ...req.body, owner: req.user._id };
+    const contact = await Contact.create(newContact);
     res.status(201).json(contact);
   } catch (error) {
     next(error);
@@ -40,7 +55,7 @@ router.post("/", async (req, res, next) => {
 router.delete("/:contactId", async (req, res, next) => {
   try {
     const { contactId } = req.params;
-    const contact = await Contact.findByIdAndDelete(contactId);
+    const contact = await Contact.findOneAndDelete({ _id: contactId, owner: req.user._id });
     if (!contact) {
       return res.status(404).json({ message: "Not found" });
     }
@@ -60,7 +75,11 @@ router.put("/:contactId", async (req, res, next) => {
       return res.status(400).json({ message: error.message });
     }
     const { contactId } = req.params;
-    const contact = await Contact.findByIdAndUpdate(contactId, req.body, { new: true });
+    const contact = await Contact.findOneAndUpdate(
+      { _id: contactId, owner: req.user._id },
+      req.body,
+      { new: true }
+    );
     if (!contact) {
       return res.status(404).json({ message: "Not found" });
     }
@@ -77,7 +96,11 @@ router.patch("/:contactId/favorite", async (req, res, next) => {
       return res.status(400).json({ message: "missing field favorite" });
     }
     const { contactId } = req.params;
-    const contact = await updateStatusContact(contactId, req.body);
+    const contact = await Contact.findOneAndUpdate(
+      { _id: contactId, owner: req.user._id },
+      { favorite: req.body.favorite },
+      { new: true }
+    );
     if (!contact) {
       return res.status(404).json({ message: "Not found" });
     }
