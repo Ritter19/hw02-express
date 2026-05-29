@@ -1,5 +1,15 @@
 const app = require("./app");
+const connectDB = require("./db/connection");
 
-app.listen(3000, () => {
-  console.log("Server is running. Use our API on port: 3000");
-});
+const PORT = process.env.PORT || 3001;
+
+connectDB()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server is running. Use our API on port: ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error(`Server not running. Error message: ${err.message}`);
+    process.exit(1);
+  });
